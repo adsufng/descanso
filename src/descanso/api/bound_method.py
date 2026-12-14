@@ -1,7 +1,7 @@
+from contextlib import AsyncExitStack, ExitStack
 from inspect import getcallargs
-from typing import (
-    Any,
-)
+from itertools import chain
+from typing import Any
 
 from descanso.client import (
     AsyncClient,
@@ -11,6 +11,7 @@ from descanso.client import (
     SyncResponseWrapper,
 )
 from descanso.method_pipeline import MethodPipeline
+from descanso.middleware import wrap_handler
 from descanso.request import HttpRequest
 from descanso.response import HttpResponse
 
@@ -21,16 +22,11 @@ def make_request(
     args: dict[str, Any],
 ) -> HttpRequest:
     request = HttpRequest()
-    for transformer in pipeline.request_transformers:
-        transformer.transform_request(
+    for transformer in chain(
+        pipeline.request_transformers, client.request_transformers,
+    ):
+        request = transformer.transform_request(
             pipeline,
-            request,
-            pipeline.fields_in,
-            pipeline.fields_out,
-            args,
-        )
-    for transformer in client.request_transformers:
-        transformer.transform_request(
             request,
             pipeline.fields_in,
             pipeline.fields_out,
@@ -43,24 +39,18 @@ def make_response_sync(
     client: BaseClient,
     pipeline: MethodPipeline,
     request: HttpRequest,
-    response: SyncResponseWrapper,
+    response: HttpResponse,
     args: dict[str, Any],
 ) -> Any:
-    loaded = False
-    for transformer in pipeline.response_transformers:
-        if not loaded and transformer.need_response_body(response):
-            response.load_body()
-            loaded = True
-        response = transformer.transform_response(
-            pipeline,
-            pipeline.fields_in,
-            pipeline.fields_out,
-            args,
-            request,
-            response,
-        )
-    for transformer in client.response_transformers:
-        if not loaded and transformer.need_response_body(response):
+    loaded = response.body is not None
+    for transformer in chain(
+        pipeline.response_transformers, client.response_transformers,
+    ):
+        if (
+            not loaded
+            and isinstance(response, SyncResponseWrapper)
+            and transformer.need_response_body(response)
+        ):
             response.load_body()
             loaded = True
         response = transformer.transform_response(
@@ -78,24 +68,18 @@ async def make_response_async(
     client: BaseClient,
     pipeline: MethodPipeline,
     request: HttpRequest,
-    response: AsyncResponseWrapper,
+    response: HttpResponse,
     args: dict[str, Any],
 ) -> Any:
-    loaded = False
-    for transformer in pipeline.response_transformers:
-        if not loaded and transformer.need_response_body(response):
-            await response.aload_body()
-            loaded = True
-        response = transformer.transform_response(
-            pipeline,
-            pipeline.fields_in,
-            pipeline.fields_out,
-            args,
-            request,
-            response,
-        )
-    for transformer in client.response_transformers:
-        if not loaded and transformer.need_response_body(response):
+    loaded = response.body is not None
+    for transformer in chain(
+        pipeline.response_transformers, client.response_transformers,
+    ):
+        if (
+            not loaded
+            and isinstance(response, AsyncResponseWrapper)
+            and transformer.need_response_body(response)
+        ):
             await response.aload_body()
             loaded = True
         response = transformer.transform_response(
@@ -129,7 +113,16 @@ class BoundSyncMethod:
     def __call__(self, *args, **kwargs):
         args = getcallargs(self._pipeline.func, self._client, *args, **kwargs)
         request = make_request(self._client, self._pipeline, args)
-        with self._client.send_request(request) as response:
+        middlewares = self._pipeline.middlewares + self._client.middlewares
+        with ExitStack() as stack:
+            def send(current: HttpRequest) -> HttpResponse:
+                nonlocal request
+                # Release the previous response before a retry.
+                stack.close()
+                request = current
+                return stack.enter_context(self._client.send_request(current))
+
+            response = wrap_handler(send, middlewares)(request)
             return make_response_sync(
                 self._client,
                 self._pipeline,
@@ -149,7 +142,18 @@ class BoundAsyncMethod:
     async def __call__(self, *args, **kwargs):
         args = getcallargs(self._pipeline.func, self._client, *args, **kwargs)
         request = make_request(self._client, self._pipeline, args)
-        async with self._client.asend_request(request) as response:
+        middlewares = self._pipeline.middlewares + self._client.middlewares
+        async with AsyncExitStack() as stack:
+            async def send(current: HttpRequest) -> HttpResponse:
+                nonlocal request
+                # Release the previous response before a retry.
+                await stack.aclose()
+                request = current
+                return await stack.enter_async_context(
+                    self._client.asend_request(current),
+                )
+
+            response = await wrap_handler(send, middlewares)(request)
             return await make_response_async(
                 self._client,
                 self._pipeline,

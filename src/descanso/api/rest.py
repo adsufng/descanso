@@ -3,7 +3,6 @@ from typing import (
     Any,
     Concatenate,
     ParamSpec,
-    TypedDict,
     TypeVar,
     overload,
 )
@@ -27,9 +26,11 @@ from descanso.transformers.response import BodyModelLoad, ErrorRaiser, JsonLoad
 from descanso.typing_compat import Unpack
 from .builder_base import (
     DEFAULT_BODY_PARAM,
+    BaseBuilderParams,
     Decorator,
     Transformer,
     UrlSrc,
+    merge_params,
     url_transformer,
 )
 from .method_descriptor import MethodBinder
@@ -38,7 +39,7 @@ _MethodResultT = TypeVar("_MethodResultT")
 _MethodParamSpec = ParamSpec("_MethodParamSpec")
 
 
-class BuilderParams(TypedDict, total=False):
+class BuilderParams(BaseBuilderParams, total=False):
     body_name: str
 
     query_param_dumper: Dumper | None
@@ -68,7 +69,7 @@ class RestBuilder(Decorator):
         return RestBuilder(
             *transformers,
             *self.transformers,
-            **(self.params | params),
+            **merge_params(self.params, params),
         )
 
     def get(
@@ -228,6 +229,7 @@ class RestBuilder(Decorator):
         pipeline = make_method_pipeline(
             func,
             transformers=self.transformers,
+            middlewares=self.params.get("middlewares", ()),
             is_in_class=True,
         )
         self._add_default_request_body_transformers(pipeline)

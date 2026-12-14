@@ -3,6 +3,7 @@ from typing import ParamSpec, TypeVar
 
 from .fields import FieldIn, FieldOut
 from .method_spec import MethodSpec
+from .middleware import Middleware
 from .request import RequestTransformer
 from .response import ResponseTransformer
 
@@ -16,3 +17,4 @@ class MethodPipeline(MethodSpec[_MethodParamSpec, _MethodResultT]):
     fields_out: list[FieldOut]
     request_transformers: list[RequestTransformer]
     response_transformers: list[ResponseTransformer]
+    middlewares: tuple[Middleware, ...] = ()

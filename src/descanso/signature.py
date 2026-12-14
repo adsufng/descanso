@@ -4,6 +4,7 @@ from typing import Any, get_type_hints
 
 from .method_pipeline import MethodPipeline
 from .method_spec import MethodSpec
+from .middleware import Middleware
 from .request import FieldIn, FieldOut, RequestTransformer
 from .response import ResponseTransformer
 
@@ -34,6 +35,7 @@ def make_method_pipeline(
     *,
     transformers: Sequence[RequestTransformer | ResponseTransformer],
     is_in_class: bool,
+    middlewares: Sequence[Middleware] = (),
 ) -> MethodPipeline:
     spec = MethodSpec(
         func=func,
@@ -53,6 +55,7 @@ def make_method_pipeline(
         func=spec.func,
         fields_in=fields_in,
         fields_out=fields_out,
+        middlewares=tuple(middlewares),
         request_transformers=[
             tr for tr in transformers if isinstance(tr, RequestTransformer)
         ],

@@ -1,4 +1,5 @@
 __all__ = [
+    "AsyncMiddleware",
     "ClientError",
     "Dumper",
     "HttpStatusError",
@@ -8,6 +9,7 @@ __all__ = [
     "Loader",
     "RestBuilder",
     "ServerError",
+    "SyncMiddleware",
 ]
 
 from .api.jsonrpc import (
@@ -18,3 +20,4 @@ from .api.jsonrpc import (
 from .api.rest import RestBuilder
 from .client import Dumper, Loader
 from .exceptions import ClientError, HttpStatusError, ServerError
+from .middleware import AsyncMiddleware, SyncMiddleware

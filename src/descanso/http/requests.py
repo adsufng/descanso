@@ -9,6 +9,7 @@ from descanso.client import (
     SyncClient,
     SyncResponseWrapper,
 )
+from descanso.middleware import SyncMiddleware
 from descanso.request import HttpRequest, RequestTransformer
 from descanso.response import ResponseTransformer
 from .utils import ensure_trailing_slash
@@ -32,10 +33,9 @@ class RequestsClient(SyncClient):
         base_url: str,
         session: Session,
         transformers: Sequence[RequestTransformer | ResponseTransformer] = (),
+        middlewares: Sequence[SyncMiddleware] = (),
     ) -> None:
-        super().__init__(
-            transformers=transformers,
-        )
+        super().__init__(transformers=transformers, middlewares=middlewares)
         self._base_url = ensure_trailing_slash(base_url)
         self._session = session
 

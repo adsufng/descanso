@@ -4,7 +4,6 @@ from typing import (
     Concatenate,
     ParamSpec,
     Protocol,
-    TypedDict,
     TypeVar,
     overload,
 )
@@ -34,8 +33,10 @@ from descanso.transformers.request import (
 from descanso.transformers.response import BodyModelLoad, ErrorRaiser, JsonLoad
 from descanso.typing_compat import Unpack
 from .builder_base import (
+    BaseBuilderParams,
     Transformer,
     UrlSrc,
+    merge_params,
     url_transformer,
 )
 from .method_descriptor import MethodBinder
@@ -239,7 +240,7 @@ class JsonRPCErrorRaiser(BaseResponseTransformer):
         return f"{self.__class__.__name__}()"
 
 
-class BuilderParams(TypedDict, total=False):
+class BuilderParams(BaseBuilderParams, total=False):
     http_method: str
     url: UrlSrc
     id_generator: IdGenerator
@@ -270,7 +271,7 @@ class JsonRPCBuilder:
         return JsonRPCBuilder(
             *transformers,
             *self.transformers,
-            **(self.params | params),
+            **merge_params(self.params, params),
         )
 
     def _add_request_transformer(
@@ -402,6 +403,7 @@ class JsonRPCBuilder:
         spec = make_method_pipeline(
             func,
             transformers=self.transformers,
+            middlewares=self.params.get("middlewares", ()),
             is_in_class=True,
         )
         self._add_default_request_body_transformers(spec)

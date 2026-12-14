@@ -3,14 +3,77 @@
 Configuration
 **************************
 
-Each request is processed as a pipeline of multiple ``Transformers``. The order is following:
+Each method call runs through the following pipeline:
 
-1. Request transformers set on method
-2. Default request transformers (e.g from ``RestBuilder``)
-3. Request transformers set on a client
-4. Response transformers set on method
-5. Default response transformers (e.g from  ``RestBuilder``)
-6. Response transformers set on a client
+1. Request transformers on the method
+2. Request transformers from the builder
+3. Request transformers on the client
+4. Middleware around the HTTP request
+5. Response transformers on the method
+6. Response transformers from the builder
+7. Response transformers on the client
+
+Middleware
+===========================
+
+A middleware receives the prepared ``HttpRequest`` and a ``call_next``
+function. Call ``call_next(request)`` to send the request and return the
+``HttpResponse`` to the caller. You can inspect the status code before
+Descanso checks for errors or decodes the response body.
+
+Pass a sequence of callables as ``middlewares`` to ``RestBuilder``,
+``JsonRPCBuilder``, a method decorator or a client constructor. Middleware
+runs in the order listed, starting with the method, then the builder,
+then the client. Responses pass back through them in reverse order.
+
+.. code-block:: python
+
+    from requests import Session
+    from descanso import RestBuilder
+    from descanso.http.requests import RequestsClient
+
+    def retry_once(request, call_next):
+        response = call_next(request)
+        if response.status_code == 503:
+            return call_next(request)
+        return response
+
+    def trace(request, call_next):
+        print(request.method, request.url)
+        response = call_next(request)
+        print(response.status_code)
+        return response
+
+    rest = RestBuilder(middlewares=[trace])
+
+    class Client(RequestsClient):
+        @rest.get("/items", middlewares=[retry_once])
+        def items(self) -> list: ...
+
+    with Session() as session:
+        client = Client("https://example.com", session)
+        client.items()
+
+Here ``trace`` runs for each attempt. Calling ``call_next`` again runs
+the remaining middleware and releases the previous response before sending
+the next request. Retry only requests that are safe to repeat. Only the
+final response goes through response transformers. A middleware can also
+return an ``HttpResponse`` with a raw body directly to skip the transport.
+
+For an asynchronous client, use ``async def`` and await ``call_next``.
+For example, to trace every call on an existing client session:
+
+.. code-block:: python
+
+    from descanso.http.aiohttp import AiohttpClient
+
+    async def trace_async(request, call_next):
+        print(request.method, request.url)
+        response = await call_next(request)
+        print(response.status_code)
+        return response
+
+    client = AiohttpClient("https://example.com", session, middlewares=[trace_async])
 
 Request configuration
 ===========================

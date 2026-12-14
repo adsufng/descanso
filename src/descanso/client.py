@@ -2,8 +2,9 @@ from collections.abc import Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from typing import Any, Protocol
 
-from descanso.request import HttpRequest, RequestTransformer
-from descanso.response import HttpResponse, ResponseTransformer
+from .middleware import Middleware
+from .request import HttpRequest, RequestTransformer
+from .response import HttpResponse, ResponseTransformer
 
 
 class Dumper(Protocol):
@@ -19,8 +20,10 @@ class Loader(Protocol):
 class BaseClient:
     def __init__(
         self,
-        transformers: Sequence[RequestTransformer | ResponseTransformer],
+        transformers: Sequence[RequestTransformer | ResponseTransformer] = (),
+        middlewares: Sequence[Middleware] = (),
     ):
+        self.middlewares = tuple(middlewares)
         self.request_transformers = [
             r for r in transformers if isinstance(r, RequestTransformer)
         ]

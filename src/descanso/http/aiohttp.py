@@ -9,6 +9,7 @@ from descanso.client import (
     AsyncClient,
     AsyncResponseWrapper,
 )
+from descanso.middleware import AsyncMiddleware
 from descanso.request import HttpRequest, RequestTransformer
 from descanso.response import ResponseTransformer
 from .utils import ensure_trailing_slash
@@ -32,10 +33,9 @@ class AiohttpClient(AsyncClient):
         base_url: str,
         session: ClientSession,
         transformers: Sequence[RequestTransformer | ResponseTransformer] = (),
+        middlewares: Sequence[AsyncMiddleware] = (),
     ) -> None:
-        super().__init__(
-            transformers=transformers,
-        )
+        super().__init__(transformers=transformers, middlewares=middlewares)
         self._base_url = ensure_trailing_slash(base_url)
         self._session = session
 

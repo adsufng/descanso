@@ -20,6 +20,7 @@ from descanso.client import (
     SyncClient,
     SyncResponseWrapper,
 )
+from descanso.middleware import AsyncMiddleware, SyncMiddleware
 from descanso.request import (
     FileData,
     HttpRequest,
@@ -90,10 +91,9 @@ class HttpxClient(SyncClient):
         base_url: str,
         session: _Client,
         transformers: Sequence[RequestTransformer | ResponseTransformer] = (),
+        middlewares: Sequence[SyncMiddleware] = (),
     ) -> None:
-        super().__init__(
-            transformers=transformers,
-        )
+        super().__init__(transformers=transformers, middlewares=middlewares)
 
         self._base_url = ensure_trailing_slash(base_url)
         self._session = session
@@ -121,10 +121,9 @@ class AsyncHttpxClient(AsyncClient):
         base_url: str,
         session: _AsyncClient,
         transformers: Sequence[RequestTransformer | ResponseTransformer] = (),
+        middlewares: Sequence[AsyncMiddleware] = (),
     ) -> None:
-        super().__init__(
-            transformers=transformers,
-        )
+        super().__init__(transformers=transformers, middlewares=middlewares)
 
         self._base_url = ensure_trailing_slash(base_url)
         self._session = session
